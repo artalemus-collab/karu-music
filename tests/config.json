@@ -1,0 +1,15 @@
+{
+  "name": "Alex",
+  "timezone": "Asia/Baku",
+  "never_picked": [
+    "rap",
+    "rnb",
+    "dance"
+  ],
+  "server": {
+    "public_url": "https://karu.example.ts.net"
+  },
+  "paths": {
+    "data": "/tmp/karu-music-test-data"
+  }
+}

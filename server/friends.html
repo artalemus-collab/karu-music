@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Karu Music: friends</title>
+<style>
+:root{--bg:#f6f3ee;--card:#fffdfa;--ink:#24211d;--mute:#6f6a62;--line:#e6e0d6;--accent:#2f6f5e;--soft:#e4efe9;--bad:#b54a4a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161513;--card:#201e1b;--ink:#ece7df;--mute:#a49d92;--line:#35312b;--accent:#6cc2a8;--soft:#22322c;--bad:#e57a82}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,system-ui,Segoe UI,sans-serif;padding:max(16px,env(safe-area-inset-top)) 16px 40px}
+main{max-width:620px;margin:0 auto}
+h1{font-size:22px;margin:4px 0 12px}
+h2{font-size:17px;margin:0 0 8px}
+.sub{color:var(--mute);font-size:15px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.name{font-weight:600;flex:1;min-width:0}
+.state{color:var(--mute);font-size:14px}
+button,input,textarea{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 14px}
+button{cursor:pointer}button.primary{background:var(--accent);border-color:var(--accent);color:var(--card);font-weight:600}
+button.danger{color:var(--bad)}
+input{width:100%}
+.chip{font-size:13px;font-weight:600;border-radius:99px;padding:2px 10px;background:var(--soft);color:var(--accent)}
+.chip.off{background:var(--line);color:var(--mute)}
+.seen{color:var(--mute);font-size:14px;margin-top:4px}
+ol.steps{margin:0;padding:0;list-style:none;counter-reset:s}
+ol.steps li{counter-increment:s;display:flex;gap:10px;margin:8px 0}
+ol.steps li::before{content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--card);font-weight:700;font-size:14px;display:grid;place-items:center}
+.done{border-color:var(--accent);background:var(--soft)}
+textarea{width:100%;font-size:14px;resize:none;margin:8px 0}
+.note{font-size:14px;color:var(--mute);margin-top:8px}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);max-width:420px;width:calc(100% - 32px)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Karu Music: friends</h1>
+
+<section id="music">
+  <div class="card">
+    <h2>How to add a friend</h2>
+    <ol class="steps">
+      <li><span>Type their name below and press <b>Add</b>.</span></li>
+      <li><span>Karu writes a message with the app and their own invite. Send it to them (WhatsApp, Telegram…).</span></li>
+      <li><span>They install the app, open it and paste the invite. The music is then theirs, and it learns what they like.</span></li>
+    </ol>
+    <p class="note">The app reaches your server over the internet only once you've set that up (docs/INTERNET.md); until then invites work at home.
+    Their invite is their personal key; if it leaks, press <b>New invite</b> and the old one stops working.</p>
+    <form id="addf" class="row" style="margin-top:12px"><input id="fname" placeholder="Friend's name" maxlength="30" style="flex:1;width:auto">
+    <button class="primary">Add</button></form>
+    <div id="adderr" class="state" style="margin-top:6px"></div>
+  </div>
+  <div id="sendbox"></div>
+  <div id="ownapp" style="margin-top:22px"></div>
+  <h2 style="margin-top:22px">Your friends</h2>
+  <div id="friends"><p class="sub">Loading…</p></div>
+</section>
+</main>
+
+<dialog id="dlg"><form method="dialog">
+  <h2>Sign in as the owner</h2>
+  <p class="sub">Paste the server's key: the text in <code>data/token</code> on the server. It's kept only in this browser.</p>
+  <input id="tok" type="password" autocomplete="off">
+  <p style="text-align:right;margin-bottom:0"><button class="primary" value="ok">Sign in</button></p>
+</form></dialog>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const tok=()=>{try{return localStorage.tok||""}catch(e){return""}};
+async function api(p,opt={}){
+  const r=await fetch(p,{...opt,headers:{"X-Token":tok(),"Content-Type":"application/json"}});
+  if(r.status===401){$("#dlg").showModal();throw new Error("token")}
+  if(r.status===403)throw new Error("Only the owner's key can open this page.");
+  if(!r.ok){const t=await r.text();let m=t;try{m=JSON.parse(t).detail||t}catch(e){}throw new Error(String(m).slice(0,200))}
+  return r.json();
+}
+$("#dlg").addEventListener("close",()=>{const v=$("#tok").value.trim();if(v){try{localStorage.tok=v}catch(e){}friends()}});
+function ago(t){const s=Math.max(0,Math.floor(Date.now()/1000)-t);
+  return s<90?"just now":s<3600?Math.round(s/60)+" min ago":s<86400?Math.round(s/3600)+" h ago":Math.round(s/86400)+" days ago"}
+
+// ---- Karu Music friends (musiclite.py's /music/users)
+let PUB=location.origin, APK=location.origin+"/lite/app/karu-music.apk";   // the public address (Funnel, /lite/ only), from the server
+api("/music/invite-base").then(b=>{if(b.public){PUB=b.public;APK=b.apk}}).catch(()=>{});
+function sendBox(r,fresh,own){
+  const inv=PUB+"/#"+r.token, web=PUB+"/lite/web/#"+r.token;
+  const msg=own?`Karu Music on your own phone. Android: install ${APK} then paste this invite:\n${inv}\niPhone or any browser: ${web}`
+    :`Hi ${r.name}! Here's Karu Music, your own music app on my server.\n\nOn Android: install the app ${APK}\n(Android asks to allow installing it: say yes. It updates itself after that.) Open it and paste this invite:\n${inv}\n\nOn iPhone: open this link in Safari:\n${web}\nThen tap Share → Add to Home Screen, open Karu Music from your home screen and paste the invite above if it asks.\n\nThe invite is your personal key: don't share it.`;
+  $("#sendbox").innerHTML=`<div class="card done"><h2>${fresh?"Added! ":""}Now send this to ${esc(r.name)}</h2>
+    <textarea readonly rows="8">${esc(msg)}</textarea>
+    <div class="row">${navigator.share?`<button class="primary" id="shr">Share…</button>`:""}<button class="${navigator.share?"":"primary"}" id="cpy">Copy message</button></div>
+    <p class="note">The invite is shown only now. If it gets lost, press <b>New invite</b> on their card.</p></div>`;
+  $("#sendbox").scrollIntoView({behavior:"smooth",block:"center"});
+  if($("#shr"))$("#shr").onclick=()=>navigator.share({text:msg}).catch(()=>{});
+  $("#cpy").onclick=async()=>{try{await navigator.clipboard.writeText(msg)}catch(x){const t=$("#sendbox textarea");t.select();document.execCommand("copy")}$("#cpy").textContent="Copied ✓"};
+}
+async function friends(){
+  if(!tok())return;
+  try{
+    const all=await api("/music/users"), own=all.find(u=>u.id==="owner"), us=all.filter(u=>!u.device);
+    $("#ownapp").innerHTML=own?`<div class="card"><div class="row"><span class="name">Your phone</span><span class="chip${own.app_key?"":" off"}">${own.app_key?"Has its key":"No key yet"}</span></div>
+      <div class="seen">The server's key works only at home. To use Karu Music from anywhere, give your phone its own key.</div>
+      <div class="row" style="margin-top:10px"><button class="primary" id="ownkey">${own.app_key?"New key":"Make my key"}</button>${own.app_key?`<button class="danger" id="ownoff">Stop it</button>`:""}</div></div>`:"";
+    if($("#ownkey"))$("#ownkey").onclick=async()=>{if(own.app_key&&!confirm("Make a new key? The current one stops working."))return;
+      const r=await api("/music/users/owner/token",{method:"POST"});await friends();sendBox(r,false,true)};
+    if($("#ownoff"))$("#ownoff").onclick=async()=>{if(confirm("Stop your phone's music key? Karu Music there stops until you make a new one.")){await api("/music/users/owner/app",{method:"DELETE"});friends()}};
+    $("#friends").innerHTML=us.length?us.map(u=>`<div class="card" id="f-${esc(u.id)}"><div class="row"><span class="name">${esc(u.name)}</span>
+      <span class="chip${u.off?" off":""}">${u.off?"Removed":"Active"}</span></div>
+      <div class="seen">${u.off?"Their invite no longer works. Their taste is kept.":`Added ${u.created?ago(u.created):""} · ${u.taste.likes} liked · ${u.taste.songs} songs heard${u.taste.favourite_artists.length?" · likes "+u.taste.favourite_artists.slice(0,3).map(a=>esc(a.name)).join(", "):""}`}</div>
+      <div class="row" style="margin-top:10px">${u.off?`<button class="primary" data-inv="${esc(u.id)}" data-back="1">Bring back</button>`
+        :`<button data-inv="${esc(u.id)}">New invite</button><button class="danger" data-foff="${esc(u.id)}">Remove</button>`}</div></div>`).join("")
+      :`<p class="sub">No friends yet. Add one above.</p>`;
+  }catch(e){if(e.message!=="token")$("#friends").innerHTML=`<p class="sub">${esc(e.message)}</p>`}
+}
+$("#addf").onsubmit=async e=>{e.preventDefault();const n=$("#fname").value.trim();$("#adderr").textContent="";if(!n)return;
+  try{const r=await api("/music/users",{method:"POST",body:JSON.stringify({name:n})});$("#fname").value="";await friends();sendBox(r,true)}
+  catch(x){if(x.message!=="token")$("#adderr").textContent=x.message==="that name is taken"?"You already have a friend with that name.":x.message}};
+$("#friends").onclick=async e=>{
+  const i=e.target.closest("[data-inv]"),o=e.target.closest("[data-foff]");
+  if(i){if(!i.dataset.back&&!confirm("Make a new invite? Their current invite stops working, so send them the new one."))return;
+    const r=await api(`/music/users/${i.dataset.inv}/token`,{method:"POST"});await friends();sendBox(r,false)}
+  if(o&&confirm("Remove this friend? Their app stops working. Their taste is kept, and Bring back gives them a new invite.")){
+    await api(`/music/users/${o.dataset.foff}`,{method:"DELETE"});friends()}
+};
+friends();
+</script>
+</body>
+</html>

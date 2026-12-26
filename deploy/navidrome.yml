@@ -1,0 +1,14 @@
+# Navidrome, the music server Karu Music plays from. It listens on this machine only.
+# Start:  docker compose -f deploy/navidrome.yml up -d
+services:
+  navidrome:
+    image: deluan/navidrome:0.66.0
+    restart: unless-stopped
+    user: "${UID:-1000}:${GID:-1000}"
+    ports: ["127.0.0.1:4533:4533"]
+    environment:
+      ND_BASEURL: /music            # the path Karu Music expects ("navidrome" in config.json)
+      ND_ENABLESHARING: "false"
+    volumes:
+      - ${HOME}/navidrome/data:/data
+      - ${HOME}/music:/music:ro

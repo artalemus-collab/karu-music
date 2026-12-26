@@ -1,0 +1,32 @@
+plugins { id 'com.android.application' }
+
+// Karu Music, the light app: the music side of Karu on its own, a profile per person (server: server/musiclite.py).
+// Signed with your own key if you made one (docs/ANDROID.md), else this computer's debug key. Platform APIs only.
+def ks = new Properties()
+def ksFile = new File(System.getenv('HOME'), 'android/keystore.properties')
+if (ksFile.exists()) ksFile.withInputStream { ks.load(it) }
+
+android {
+    namespace 'net.karu.music'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'net.karu.music'
+        minSdk 30
+        targetSdk 35
+        versionCode 9
+        versionName '2.7'
+    }
+    signingConfigs {
+        if (ks['password']) release {
+            storeFile new File(System.getenv('HOME'), 'android/karu.keystore')
+            storePassword ks['password']
+            keyAlias 'karu'
+            keyPassword ks['password']
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig ks['password'] ? signingConfigs.release : signingConfigs.debug } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

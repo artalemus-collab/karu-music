@@ -1,0 +1,3 @@
+Make a playlist from a sentence: “calm French songs for Sunday”, and Karu picks the songs (Home, Playlists)
+Your listening: time, top artists and songs, each day, this week or this month (You)
+Songs you send wait for the server's owner to add them
